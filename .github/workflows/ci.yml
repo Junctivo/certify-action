@@ -1,0 +1,29 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # action.yml must parse — a broken metadata file breaks every consumer.
+      - name: Validate action.yml
+        run: ruby -e 'require "yaml"; YAML.parse_file("action.yml"); puts "action.yml OK"'
+
+      # The embedded composite script must be syntactically valid bash.
+      - name: Lint embedded script
+        run: |
+          bash -n scripts/certify.sh
+          bash tests/action_test.sh
+
+      - name: Enforce pinned, verified CLI download
+        run: |
+          grep -n -- 'cli-version must be an immutable semantic release tag' scripts/certify.sh
+          grep -n -- 'sha256sum -c' scripts/certify.sh
+          test "$(grep -n -- 'sha256sum -c' scripts/certify.sh | cut -d: -f1)" -lt "$(grep -n -- 'tar -xzf' scripts/certify.sh | cut -d: -f1)"
+          test "$(grep -n -- 'sha256sum -c' scripts/certify.sh | cut -d: -f1)" -lt "$(grep -n -- 'unzip -q' scripts/certify.sh | cut -d: -f1)"
